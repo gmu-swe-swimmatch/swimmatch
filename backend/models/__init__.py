@@ -23,8 +23,10 @@ from backend.models.swimmer import Swimmer, SwimmerEventTime  # noqa: E402
 from backend.models.user import User  # noqa: E402
 from backend.models.post import Post  # noqa: E402
 from backend.models.message import Conversation, Message  # noqa: E402
+from backend.models.ai_question import AIQuestion  # noqa: E402
 
 __all__ = [
+    "AIQuestion",
     "User",
     "Post",
     "Conversation",

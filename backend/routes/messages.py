@@ -12,8 +12,13 @@ from flask_login import current_user, login_required
 from backend.models import Conversation, Post, db
 from backend.services.messages import (
     conversations_for,
+    count_active_inbox_filters,
     find_conversation,
+    group_by_post,
+    inbox_post_options,
     mark_read,
+    parse_inbox_filters,
+    search_conversations,
     send_reply,
     start_conversation,
     unread_count,
@@ -42,8 +47,23 @@ def _get_conversation_or_403(conversation_id):
 @messages_bp.get("/")
 @login_required
 def inbox():
-    conversations = conversations_for(current_user)
-    return render_template("messages/inbox.html", conversations=conversations)
+    """Inbox with search, two filters (unread, recruiting post) and two views (list / by post)."""
+    filters = parse_inbox_filters(
+        q=request.args.get("q", ""),
+        unread=request.args.get("unread", ""),
+        post=request.args.get("post", ""),
+        view=request.args.get("view", ""),
+    )
+    conversations = search_conversations(current_user, filters)
+    return render_template(
+        "messages/inbox.html",
+        conversations=conversations,
+        groups=group_by_post(conversations, current_user) if filters["view"] == "by-post" else [],
+        filters=filters,
+        active_filters=count_active_inbox_filters(filters),
+        post_options=inbox_post_options(current_user),
+        has_any_conversation=bool(conversations) or bool(conversations_for(current_user)),
+    )
 
 
 @messages_bp.route("/new/<int:post_id>", methods=["GET", "POST"])

@@ -6,6 +6,7 @@ from backend.models import Post, db
 from backend.models.post import COURSES
 from backend.routes.schools import DIVISIONS
 from backend.security import coach_required
+from backend.services.ai_assistant import SUGGESTED_QUESTIONS, recent_questions
 from backend.services.messages import find_conversation
 from backend.services.posts import (
     available_grad_years,
@@ -86,7 +87,15 @@ def view_post(post_id):
     conversation = None
     if current_user.is_authenticated and current_user.is_swimmer:
         conversation = find_conversation(current_user.id, post.id)
-    return render_template("posts/detail.html", post=post, conversation=conversation)
+    # "Ask AI" overlay: this user's earlier questions about the post, newest first.
+    ai_history = recent_questions(post, current_user) if current_user.is_authenticated else []
+    return render_template(
+        "posts/detail.html",
+        post=post,
+        conversation=conversation,
+        ai_history=ai_history,
+        ai_suggestions=SUGGESTED_QUESTIONS,
+    )
 
 
 @posts_bp.route("/new", methods=["GET", "POST"])

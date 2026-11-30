@@ -51,6 +51,10 @@ def create_app(test_config=None):
         # Failed-login throttle: this many failures per IP + email within the window -> 429.
         LOGIN_MAX_FAILURES=int(os.environ.get("SWIMMATCH_LOGIN_MAX_FAILURES", "5")),
         LOGIN_WINDOW_SECONDS=int(os.environ.get("SWIMMATCH_LOGIN_WINDOW_SECONDS", "900")),
+        # Patriot AI API project (see backend/services/ai_client.py). Unset = assistant shows "not set up".
+        PATRIOT_AI_BASE_URL=os.environ.get("PATRIOT_AI_BASE_URL", ""),
+        PATRIOT_AI_API_KEY=os.environ.get("PATRIOT_AI_API_KEY", ""),
+        PATRIOT_AI_MODEL=os.environ.get("PATRIOT_AI_MODEL", ""),
     )
     if test_config:
         app.config.update(test_config)

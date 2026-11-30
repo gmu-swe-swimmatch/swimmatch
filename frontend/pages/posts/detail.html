@@ -41,7 +41,59 @@
       </div>
     </div>
 
+    {# ---- AI assistant: button + overlay. The question is sent with this post's details. ---- #}
+    <dialog class="ai-dialog" id="ai-dialog" aria-labelledby="ai-dialog-title"
+            data-ask-url="{{ url_for('ai.ask_ai', post_id=post.id) }}" data-csrf="{{ csrf_token() }}">
+      <div class="ai-dialog__head">
+        <h2 id="ai-dialog-title">Ask AI about this post</h2>
+        <button type="button" class="ai-dialog__close" data-ai-close aria-label="Close">&times;</button>
+      </div>
+      <p class="hint">Answers use this post's events, target times and coach's message. AI answers can be wrong, so check with the coach.</p>
+
+      <p class="ai-dialog__label">Try one of these:</p>
+      <div class="ai-suggestions">
+        {% for question in ai_suggestions %}
+          <button type="button" class="ai-suggestion" data-ai-suggestion>{{ question }}</button>
+        {% endfor %}
+      </div>
+
+      <form class="ai-form" data-ai-form>
+        <label for="ai-question" class="ai-dialog__label">Your question</label>
+        <textarea id="ai-question" name="question" rows="3" maxlength="300" required
+                  placeholder="For example: Is my 100 Free time of 52.1 close enough?"></textarea>
+        <div class="ai-form__row">
+          <span class="hint" data-ai-count>0 / 300</span>
+          <button type="submit" class="btn btn-accent" data-ai-submit>Ask AI</button>
+        </div>
+      </form>
+
+      <p class="ai-error" data-ai-error role="alert" hidden></p>
+      <div class="ai-answer" data-ai-answer aria-live="polite" hidden>
+        <p class="ai-answer__q" data-ai-answer-q></p>
+        <p class="ai-answer__a" data-ai-answer-a></p>
+      </div>
+
+      <div class="ai-history" data-ai-history {% if not ai_history %}hidden{% endif %}>
+        <p class="ai-dialog__label">Your earlier questions</p>
+        <ul data-ai-history-list>
+          {% for item in ai_history %}
+            <li><p class="ai-answer__q">{{ item.question }}</p><p class="ai-answer__a">{{ item.answer }}</p></li>
+          {% endfor %}
+        </ul>
+      </div>
+    </dialog>
+
     <aside class="detail-side">
+      <div class="card ai-card">
+        <h3>Questions about this post?</h3>
+        <p class="hint">Ask our AI assistant whether your times fit, what the coach wants, or how to write to them.</p>
+        {% if current_user.is_authenticated %}
+          <button type="button" class="btn btn-primary btn-block" data-ai-open aria-haspopup="dialog">Ask AI</button>
+        {% else %}
+          <a class="btn btn-outline btn-block" href="{{ url_for('auth.login', next=request.path) }}">Log in to ask AI</a>
+        {% endif %}
+      </div>
+
       <div class="card">
         <h3>Post details</h3>
         <dl class="fact-list">

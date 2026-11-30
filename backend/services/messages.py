@@ -3,7 +3,7 @@ from datetime import datetime, timezone
 
 from sqlalchemy import func, or_, select
 
-from backend.models import Conversation, Message, db
+from backend.models import Conversation, Message, User, db
 from backend.validation import validate_message
 
 
@@ -19,6 +19,101 @@ def conversations_for(user):
         .order_by(Conversation.last_message_at.desc(), Conversation.id.desc())
     )
     return db.session.execute(stmt).scalars().all()
+
+
+# ---- Inbox search, filters and views (final sprint UX: Search + Complementary view) ---------
+
+INBOX_VIEWS = ("list", "by-post")
+SEARCH_MAX_LENGTH = 100
+
+
+def parse_inbox_filters(q="", unread="", post="", view=""):
+    """Turn the inbox's URL values into clean filters. Unknown values fall back to the defaults.
+
+    Returns {"q": str, "unread": bool, "post_id": int | None, "view": "list" | "by-post"}.
+    """
+    q = " ".join((q or "").split())[:SEARCH_MAX_LENGTH]
+    post = (post or "").strip()
+    view = (view or "").strip()
+    return {
+        "q": q,
+        "unread": (unread or "").strip().lower() in ("1", "on", "true", "yes"),
+        "post_id": int(post) if post.isdigit() else None,
+        "view": view if view in INBOX_VIEWS else "list",
+    }
+
+
+def count_active_inbox_filters(filters):
+    """How many of the search/filter controls are in use (the view choice is not a filter)."""
+    return sum(1 for key in ("q", "unread", "post_id") if filters.get(key))
+
+
+def search_conversations(user, filters):
+    """The user's conversations that match the search text and filters, most recent first.
+
+    The search text matches the other person's name, the subject (the post's program) or any
+    message in the conversation, ignoring upper/lower case.
+    """
+    is_mine = or_(Conversation.swimmer_id == user.id, Conversation.coach_id == user.id)
+    stmt = select(Conversation).where(is_mine)
+
+    if filters.get("q"):
+        pattern = f"%{filters['q'].lower()}%"
+        other_id = Conversation.swimmer_id if user.is_coach else Conversation.coach_id
+        other_name_matches = (
+            select(User.id).where(User.id == other_id, func.lower(User.name).like(pattern)).exists()
+        )
+        message_matches = (
+            select(Message.id)
+            .where(Message.conversation_id == Conversation.id, func.lower(Message.body).like(pattern))
+            .exists()
+        )
+        stmt = stmt.where(or_(func.lower(Conversation.subject).like(pattern), other_name_matches, message_matches))
+
+    if filters.get("unread"):
+        has_unread = (
+            select(Message.id)
+            .where(
+                Message.conversation_id == Conversation.id,
+                Message.sender_id != user.id,
+                Message.read_at.is_(None),
+            )
+            .exists()
+        )
+        stmt = stmt.where(has_unread)
+
+    if filters.get("post_id"):
+        stmt = stmt.where(Conversation.post_id == filters["post_id"])
+
+    stmt = stmt.order_by(Conversation.last_message_at.desc(), Conversation.id.desc())
+    return db.session.execute(stmt).scalars().all()
+
+
+def inbox_post_options(user):
+    """Recruiting posts the user has conversations about, for the "Recruiting post" filter.
+
+    Returns [(post_id, label)] sorted by program name, without duplicates.
+    """
+    options = {}
+    for convo in conversations_for(user):
+        if convo.post is not None:
+            options[convo.post.id] = f"{convo.post.program_name} · Class of {convo.post.grad_year}"
+    return sorted(options.items(), key=lambda item: item[1].lower())
+
+
+def group_by_post(conversations, user):
+    """The "By recruiting post" view: conversations grouped under the post they are about.
+
+    Groups keep the order of the newest conversation in each, so the most active post is first.
+    Conversations whose post was deleted go into one group with post=None.
+    Returns [{"post": Post | None, "conversations": [...], "unread": int}].
+    """
+    groups = {}
+    for convo in conversations:
+        group = groups.setdefault(convo.post_id, {"post": convo.post, "conversations": [], "unread": 0})
+        group["conversations"].append(convo)
+        group["unread"] += convo.unread_count_for(user)
+    return list(groups.values())
 
 
 def find_conversation(swimmer_id, post_id):

@@ -35,6 +35,8 @@ class Post(db.Model):
     coach = db.relationship("User", back_populates="posts")
     # swimmers and coaches keep message history
     conversations = db.relationship("Conversation", back_populates="post")
+    # questions users asked the AI assistant about this post (deleted with the post)
+    ai_questions = db.relationship("AIQuestion", back_populates="post", cascade="all, delete-orphan")
 
     def event_rows(self):
         """Return [(label, seconds | None)] for the events this post recruits, in post order."""

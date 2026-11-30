@@ -2,6 +2,7 @@
 
 
 def register_blueprints(app):
+    from backend.routes.ai import ai_bp
     from backend.routes.athlete import athlete_bp
     from backend.routes.auth import auth_bp
     from backend.routes.messages import messages_bp
@@ -15,3 +16,4 @@ def register_blueprints(app):
     app.register_blueprint(auth_bp)
     app.register_blueprint(posts_bp)
     app.register_blueprint(messages_bp)
+    app.register_blueprint(ai_bp)
