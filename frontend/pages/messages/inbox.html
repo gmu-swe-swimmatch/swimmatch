@@ -1,6 +1,29 @@
 {% extends "base.html" %}
 {% block title %}Messages{% endblock %}
 
+{% macro convo_row(convo) %}
+  {% set other = convo.other_user(current_user) %}
+  {% set last = convo.last_message() %}
+  {% set unread = convo.unread_count_for(current_user) %}
+  <li>
+    <a class="card convo-row {{ 'is-unread' if unread }}" href="{{ url_for('messages.thread', conversation_id=convo.id) }}">
+      <div class="convo-row__top">
+        <strong class="convo-row__name">{{ other.name }}</strong>
+        <span class="meta">{{ convo.last_message_at.strftime('%b %d, %Y') }}</span>
+      </div>
+      <p class="convo-row__subject">
+        Re: {{ convo.subject }}
+        {% if unread %}<span class="pill pill--accent">{{ unread }} new</span>{% endif %}
+      </p>
+      {% if last %}
+        <p class="convo-row__preview">
+          {% if last.sender_id == current_user.id %}You: {% endif %}{{ last.body|truncate(120) }}
+        </p>
+      {% endif %}
+    </a>
+  </li>
+{% endmacro %}
+
 {% block content %}
 <section class="page-header">
   <div class="container">
@@ -18,31 +41,94 @@
 
 <section class="section section--tight">
   <div class="container narrow">
-    {% if conversations %}
-      <ul class="convo-list">
-        {% for convo in conversations %}
-          {% set other = convo.other_user(current_user) %}
-          {% set last = convo.last_message() %}
-          {% set unread = convo.unread_count_for(current_user) %}
-          <li>
-            <a class="card convo-row {{ 'is-unread' if unread }}" href="{{ url_for('messages.thread', conversation_id=convo.id) }}">
-              <div class="convo-row__top">
-                <strong class="convo-row__name">{{ other.name }}</strong>
-                <span class="meta">{{ convo.last_message_at.strftime('%b %d, %Y') }}</span>
-              </div>
-              <p class="convo-row__subject">
-                Re: {{ convo.subject }}
-                {% if unread %}<span class="pill pill--accent">{{ unread }} new</span>{% endif %}
-              </p>
-              {% if last %}
-                <p class="convo-row__preview">
-                  {% if last.sender_id == current_user.id %}You: {% endif %}{{ last.body|truncate(120) }}
-                </p>
-              {% endif %}
-            </a>
-          </li>
+    {% if has_any_conversation %}
+      {# ---- Search + filters (always visible) ---- #}
+      <form class="card inbox-search" method="get" action="{{ url_for('messages.inbox') }}" role="search">
+        <input type="hidden" name="view" value="{{ filters.view }}">
+        <label class="inbox-search__query">
+          <span>Search messages</span>
+          <input type="search" name="q" value="{{ filters.q }}" maxlength="100"
+                 placeholder="{{ 'Swimmer, program or message' if current_user.is_coach else 'Coach, program or message' }}">
+        </label>
+        <label class="inbox-search__filter">
+          <span>Recruiting post</span>
+          <select name="post">
+            <option value="">All posts</option>
+            {% for post_id, label in post_options %}
+              <option value="{{ post_id }}" {{ 'selected' if filters.post_id == post_id }}>{{ label }}</option>
+            {% endfor %}
+          </select>
+        </label>
+        <label class="check inbox-search__check">
+          <input type="checkbox" name="unread" value="1" {{ 'checked' if filters.unread }}>
+          <span>Unread only</span>
+        </label>
+        <button type="submit" class="btn btn-primary">Search</button>
+      </form>
+
+      {# ---- Complementary views: newest first, or grouped by recruiting post ---- #}
+      {% set keep = {} %}
+      {% if filters.q %}{% set _ = keep.update({'q': filters.q}) %}{% endif %}
+      {% if filters.post_id %}{% set _ = keep.update({'post': filters.post_id}) %}{% endif %}
+      {% if filters.unread %}{% set _ = keep.update({'unread': '1'}) %}{% endif %}
+      <div class="inbox-toolbar">
+        <p class="meta" aria-live="polite">
+          {{ conversations|length }} conversation{{ '' if conversations|length == 1 else 's' }}
+          {% if active_filters %}
+            · <a href="{{ url_for('messages.inbox', view=filters.view) }}">Clear search</a>
+          {% endif %}
+        </p>
+        <nav class="view-toggle" aria-label="Choose how to view conversations">
+          <a href="{{ url_for('messages.inbox', view='list', **keep) }}"
+             class="{{ 'is-active' if filters.view == 'list' }}" {% if filters.view == 'list' %}aria-current="page"{% endif %}>Newest first</a>
+          <a href="{{ url_for('messages.inbox', view='by-post', **keep) }}"
+             class="{{ 'is-active' if filters.view == 'by-post' }}" {% if filters.view == 'by-post' %}aria-current="page"{% endif %}>By recruiting post</a>
+        </nav>
+      </div>
+
+      {% if active_filters %}
+        <div class="pill-row active-filters" aria-label="Active search">
+          {% if filters.q %}<span class="pill pill--accent">“{{ filters.q }}”</span>{% endif %}
+          {% if filters.post_id %}
+            {% for post_id, label in post_options if post_id == filters.post_id %}<span class="pill pill--accent">{{ label }}</span>{% endfor %}
+          {% endif %}
+          {% if filters.unread %}<span class="pill pill--accent">Unread only</span>{% endif %}
+        </div>
+      {% endif %}
+
+      {% if not conversations %}
+        <div class="card empty-state">
+          <h2>No conversations match</h2>
+          <p>Try a different name or word, or turn off "Unread only".</p>
+          <a class="btn btn-outline" href="{{ url_for('messages.inbox', view=filters.view) }}">Clear search</a>
+        </div>
+      {% elif filters.view == 'by-post' %}
+        {% for group in groups %}
+          <section class="convo-group" aria-labelledby="group-{{ loop.index }}">
+            <div class="convo-group__head">
+              <h2 id="group-{{ loop.index }}">
+                {% if group.post %}
+                  <a href="{{ url_for('posts.view_post', post_id=group.post.id) }}">{{ group.post.program_name }}</a>
+                {% else %}
+                  Deleted post
+                {% endif %}
+              </h2>
+              <span class="meta">
+                {% if group.post %}{{ group.post.division }} · Class of {{ group.post.grad_year }} · {% endif %}
+                {{ group.conversations|length }} conversation{{ '' if group.conversations|length == 1 else 's' }}
+                {% if group.unread %}<span class="pill pill--accent">{{ group.unread }} new</span>{% endif %}
+              </span>
+            </div>
+            <ul class="convo-list">
+              {% for convo in group.conversations %}{{ convo_row(convo) }}{% endfor %}
+            </ul>
+          </section>
         {% endfor %}
-      </ul>
+      {% else %}
+        <ul class="convo-list">
+          {% for convo in conversations %}{{ convo_row(convo) }}{% endfor %}
+        </ul>
+      {% endif %}
     {% else %}
       <div class="card empty-state">
         <h2>No messages yet</h2>

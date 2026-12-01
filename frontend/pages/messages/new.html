@@ -23,6 +23,20 @@
         </div>
       {% endif %}
 
+      {# AI: drafts a first message from the post's details and the swimmer's notes. #}
+      <div class="ai-draft" data-ai-draft
+           data-draft-url="{{ url_for('ai.draft_message', post_id=post.id) }}" data-csrf="{{ csrf_token() }}">
+        <p class="ai-draft__title">Not sure what to say?</p>
+        <p class="hint">Tell the AI what to mention and it will draft a message for you to edit. It only uses the facts you type.</p>
+        <div class="ai-draft__row">
+          <label for="ai-notes" class="sr-only">What to mention</label>
+          <input id="ai-notes" type="text" maxlength="200" data-ai-draft-notes
+                 placeholder="e.g. 100 Free 47.2 SCY, junior, interested in engineering">
+          <button type="button" class="btn btn-outline" data-ai-draft-button>Help me write this</button>
+        </div>
+        <p class="ai-draft__status" data-ai-draft-status role="status" hidden></p>
+      </div>
+
       <label class="{{ 'has-error' if errors.get('body') }}">Your message
         <textarea name="body" rows="7" maxlength="{{ max_length }}" required
                   placeholder="Introduce yourself, share your best times, and ask about the program.">{{ values.get('body', '') }}</textarea>
