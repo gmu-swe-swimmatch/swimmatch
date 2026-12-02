@@ -27,22 +27,36 @@ python run.py
 Then open <http://127.0.0.1:5000>.
 
 On first start the app creates `swim.db` (SQLite) in the project root. New tables are created
-automatically by `db.create_all()`; there are no migrations. On an empty database it seeds
-8 sample programs, 1 sample swimmer profile, a demo coach account and 3 sample recruiting
-posts. Delete `swim.db` and restart to reset the data.
+by `db.create_all()`. Startup also applies an idempotent SQLite upgrade for profile ownership
+and demo-post identifiers, preserving existing rows, then creates missing account profiles.
+On an empty database it seeds 8 sample programs. With demo seeding enabled it also creates
+the QA accounts, Avery's linked profile with eight sample event times, and 6 recruiting posts,
+including additional posts under a separate fixture account. Delete `swim.db` and restart only
+to intentionally reset all local data.
 
 Optional config lives in `.env`. Copy `.env.example` to see the available settings. No API
 keys or external services are needed.
 
-### Demo coach login (local development only)
+### Demo logins (local development / QA only)
 
-| Email                  | Password         | Role  |
-|------------------------|------------------|-------|
-| `coach@swimmatch.test` | `SwimCoach2026!` | coach |
+| Name                  | Email                     | Password           | Role    |
+|-----------------------|---------------------------|--------------------|---------|
+| Coach Dana Whitfield  | `coach@swimmatch.test`     | `SwimCoach2026!`   | coach   |
+| Avery Bennett         | `swimmer@swimmatch.test`   | `SwimSwimmer2026!` | swimmer |
 
-The demo account and its posts are created only when `SWIMMATCH_SEED_DEMO=1` (the default).
-Set `SWIMMATCH_SEED_DEMO=0` for any shared or deployed environment. Create a swimmer account
-(or a second coach) yourself at `/register`.
+The demo accounts and sample posts are created only when `SWIMMATCH_SEED_DEMO=1` (the default).
+Additional demo posts are created under a separate fixture account for testing post ownership.
+If another account already uses a demo email, startup skips that login and its demo data without
+changing the existing account or blocking the other demo logins.
+
+Restarting preserves edits to posts with fixture IDs. On older databases, unchanged demo posts
+receive IDs. When an untagged post could be an edited original, startup keeps it as-is and skips
+uncertain replacements rather than creating duplicate posts.
+
+Set `SWIMMATCH_SEED_DEMO=0` for any shared or deployed environment. Create additional accounts
+at `/register`. Each swimmer account owns a separate profile: Avery has fictional pre-filled
+stats, while registered swimmers start with empty stats. Existing swimmer accounts receive
+missing profiles automatically.
 
 ## Routes
 
@@ -81,16 +95,21 @@ reply from their inbox. Opening a thread marks the other person's messages as re
 shows an unread count. Anyone else who opens a conversation gets **403**, and visitors are sent
 to the login page. If a coach deletes a post, its conversations stay (marked "post removed").
 
-### Existing scaffold (unchanged)
+### Profiles and program browsing
 
-`/` (landing), `/profile`, `/schools`, `/schools/<id>`, `/athlete/api/<id>`,
-`/athlete/<id>/update` (stub), `/api/schools/`, `/api/schools/<id>`, `/api/schools/match/<swimmer_id>`.
+`/profile` shows the logged-in swimmer's own profile. Athlete reads and updates,
+and personalized match requests require swimmer login and profile ownership.
+`/schools`, `/schools/<id>`, `/api/schools/`, and `/api/schools/<id>` remain public;
+program-discovery and profile links are hidden from coaches throughout navigation and the homepage.
+
+The post's Ask AI interface is available to swimmers. Coach requests to
+`/posts/<id>/ask-ai` return **403**, regardless of post ownership.
 
 ## Security notes
 
 - Passwords are hashed with `werkzeug.security` and stored only as hashes. There is no plaintext column.
 - Sessions are handled by Flask-Login. Session cookies are `HttpOnly` and `SameSite=Lax`.
-- All create/edit/delete routes require login and the coach role (`coach_required`).
+- All recruiting-post create/edit/delete routes require login and the coach role (`coach_required`).
   Every edit and delete also re-checks server-side that the post's `coach_id` matches the
   current user (`_get_owned_post_or_403` in `backend/routes/posts.py`).
 - All form input is validated on the server (`backend/validation.py`): required fields, allowed
@@ -109,7 +128,8 @@ backend/
   app.py                # create_app(): config, SQLite, security, blueprints, filters, db.create_all()
   security.py           # Flask-Login setup, coach_required, CSRF check, safe-redirect helper
   validation.py         # server-side validation for registration + post forms, time parsing
-  seed.py               # fictional sample schools, swimmer, demo coach + posts
+  seed.py               # fictional sample programs, linked QA profile, accounts + posts
+  profiles.py           # profile ownership, SQLite upgrades, missing-profile backfill
   models/
     __init__.py         # db instance + canonical EVENTS list
     user.py             # User (coach | swimmer), password hashing
@@ -122,7 +142,7 @@ backend/
     posts.py            # /posts/... browse, view, create, edit, delete
     messages.py         # /messages/... inbox, new message, conversation thread + reply
     pages.py            # HTML pages: /, /profile, /schools, /schools/<id>
-    athlete.py          # swimmer profile CRUD (stubbed)
+    athlete.py          # account-owned athlete access
     schools.py          # search, match-score stub, JSON API under /api/schools
   services/
     __init__.py         # service layer package
@@ -140,7 +160,7 @@ frontend/
 ### Data model
 
 - `users`: id, name, email (unique, stored lowercased), password_hash, role, created_at.
-- `posts`: id, coach_id → users.id, program_name, division, recruiting_events (JSON list of
+- `posts`: id, seed_key (unique nullable demo-fixture identifier), coach_id → users.id, program_name, division, recruiting_events (JSON list of
   event codes), target_times (JSON `{event: seconds}`), course (`SCY`/`LCM`), grad_year, message,
   created_at, updated_at. JSON columns are used because a post's events are always read and
   written together with the post. Move them to a related table if posts ever need to be filtered by event.
@@ -149,12 +169,12 @@ frontend/
   Unique on (swimmer_id, post_id).
 - `messages`: id, conversation_id → conversations.id, sender_id → users.id, body, created_at,
   read_at (NULL until the recipient opens the thread).
+- `swimmers.user_id` uniquely links a profile to its account; each swimmer account has its own profile.
 - Swimmer times and school standards use related tables (`swimmer_event_times`,
   `school_event_standards`), so matching can join on `event`. All times are stored as seconds (float).
 
 ## Next steps / out of scope for now
 
-- Swimmer stats profiles tied to accounts
 - Filtering by event and bookmarking posts
-- Multi-event match scoring in `compute_match_score`; wire up the profile form
+- Multi-event match scoring in `compute_match_score`
 - Women's standards and LCM → SCY conversion

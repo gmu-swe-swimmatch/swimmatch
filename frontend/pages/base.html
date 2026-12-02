@@ -24,7 +24,9 @@
       </button>
       <nav id="primary-nav" class="nav-links">
         <a href="{{ url_for('posts.list_posts') }}" class="{{ 'is-active' if request.endpoint in ('posts.list_posts', 'posts.view_post') }}">Recruiting posts</a>
-        <a href="{{ url_for('pages.schools') }}" class="{{ 'is-active' if request.endpoint in ('pages.schools', 'pages.school_detail') }}">Find programs</a>
+        {% if not current_user.is_authenticated or current_user.is_swimmer %}
+          <a href="{{ url_for('pages.schools') }}" class="{{ 'is-active' if request.endpoint in ('pages.schools', 'pages.school_detail') }}">Find programs</a>
+        {% endif %}
         {% if current_user.is_authenticated %}
           <a href="{{ url_for('messages.inbox') }}" class="{{ 'is-active' if request.endpoint and request.endpoint.startswith('messages.') }}">
             Messages{% if unread_messages %} <span class="nav-badge" aria-label="{{ unread_messages }} unread">{{ unread_messages }}</span>{% endif %}
@@ -72,8 +74,10 @@
       </div>
       <nav class="footer-links" aria-label="Footer">
         <a href="{{ url_for('posts.list_posts') }}">Recruiting posts</a>
-        <a href="{{ url_for('pages.schools') }}">Find programs</a>
-        <a href="{{ url_for('pages.profile') }}">My profile</a>
+        {% if not current_user.is_authenticated or current_user.is_swimmer %}
+          <a href="{{ url_for('pages.schools') }}">Find programs</a>
+          <a href="{{ url_for('pages.profile') }}">My profile</a>
+        {% endif %}
         <a href="{{ url_for('pages.index') }}#how-it-works">How it works</a>
       </nav>
       <p class="footer-note">Draft build · all schools, swimmers and standards are sample data.<br>&copy; {{ current_year }} SwimMatch</p>

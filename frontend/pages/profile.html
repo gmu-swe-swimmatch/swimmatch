@@ -15,7 +15,7 @@
   <div class="container">
     <div class="card empty-state">
       <h2>No swimmer profile yet</h2>
-      <p>Profile creation isn't wired up in this draft. Delete <code>swim.db</code> and restart to re-seed the sample swimmer.</p>
+      <p>Your account needs a swimmer profile. Contact the SwimMatch team to finish profile setup.</p>
     </div>
   </div>
 </section>
@@ -25,11 +25,11 @@
     <aside class="card profile-card">
       <div class="avatar" aria-hidden="true">{{ swimmer.initials }}</div>
       <h2 class="profile-card__name">{{ swimmer.full_name }}</h2>
-      <p class="meta">Class of {{ swimmer.grad_year }} · {{ swimmer.hometown }}, {{ swimmer.state }}</p>
+      <p class="meta">Class of {{ swimmer.grad_year or '—' }} · {{ swimmer.hometown or '—' }}, {{ swimmer.state or '—' }}</p>
       <dl class="fact-list">
-        <div><dt>Club</dt><dd>{{ swimmer.club_team }}</dd></div>
-        <div><dt>High school</dt><dd>{{ swimmer.high_school }}</dd></div>
-        <div><dt>GPA</dt><dd>{{ '%.2f'|format(swimmer.gpa) if swimmer.gpa else '—' }}</dd></div>
+        <div><dt>Club</dt><dd>{{ swimmer.club_team or '—' }}</dd></div>
+        <div><dt>High school</dt><dd>{{ swimmer.high_school or '—' }}</dd></div>
+        <div><dt>GPA</dt><dd>{{ '%.2f'|format(swimmer.gpa) if swimmer.gpa is not none else '—' }}</dd></div>
         <div><dt>Intended major</dt><dd>{{ swimmer.intended_major or '—' }}</dd></div>
       </dl>
       {% if swimmer.bio %}<p class="profile-card__bio">{{ swimmer.bio }}</p>{% endif %}
@@ -73,10 +73,10 @@
           <div class="form-grid">
             <label>First name<input type="text" name="first_name" value="{{ swimmer.first_name }}"></label>
             <label>Last name<input type="text" name="last_name" value="{{ swimmer.last_name }}"></label>
-            <label>Graduation year<input type="number" name="grad_year" value="{{ swimmer.grad_year }}" min="2024" max="2035"></label>
-            <label>GPA<input type="number" name="gpa" step="0.01" min="0" max="5" value="{{ swimmer.gpa }}"></label>
-            <label>Club team<input type="text" name="club_team" value="{{ swimmer.club_team }}"></label>
-            <label>High school<input type="text" name="high_school" value="{{ swimmer.high_school }}"></label>
+            <label>Graduation year<input type="number" name="grad_year" value="{{ swimmer.grad_year or '' }}" min="2024" max="2035"></label>
+            <label>GPA<input type="number" name="gpa" step="0.01" min="0" max="5" value="{{ swimmer.gpa if swimmer.gpa is not none else '' }}"></label>
+            <label>Club team<input type="text" name="club_team" value="{{ swimmer.club_team or '' }}"></label>
+            <label>High school<input type="text" name="high_school" value="{{ swimmer.high_school or '' }}"></label>
             <label class="span-2">Intended major<input type="text" name="intended_major" value="{{ swimmer.intended_major or '' }}"></label>
           </div>
         </fieldset>

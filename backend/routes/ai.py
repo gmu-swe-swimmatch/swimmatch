@@ -11,6 +11,9 @@ ai_bp = Blueprint("ai", __name__, url_prefix="/posts")
 @ai_bp.post("/<int:post_id>/ask-ai")
 @login_required
 def ask_ai(post_id):
+    if not current_user.is_swimmer:
+        return jsonify(error="Only swimmers can ask AI about recruiting posts."), 403
+
     post = db.session.get(Post, post_id)
     if post is None:
         return jsonify(error="That post no longer exists."), 404

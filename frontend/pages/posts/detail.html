@@ -42,6 +42,7 @@
     </div>
 
     {# ---- AI assistant: button + overlay. The question is sent with this post's details. ---- #}
+    {% if current_user.is_authenticated and current_user.is_swimmer %}
     <dialog class="ai-dialog" id="ai-dialog" aria-labelledby="ai-dialog-title"
             data-ask-url="{{ url_for('ai.ask_ai', post_id=post.id) }}" data-csrf="{{ csrf_token() }}">
       <div class="ai-dialog__head">
@@ -82,8 +83,10 @@
         </ul>
       </div>
     </dialog>
+    {% endif %}
 
     <aside class="detail-side">
+      {% if not current_user.is_authenticated or current_user.is_swimmer %}
       <div class="card ai-card">
         <h3>Questions about this post?</h3>
         <p class="hint">Ask our AI assistant whether your times fit, what the coach wants, or how to write to them.</p>
@@ -93,6 +96,7 @@
           <a class="btn btn-outline btn-block" href="{{ url_for('auth.login', next=request.path) }}">Log in to ask AI</a>
         {% endif %}
       </div>
+      {% endif %}
 
       <div class="card">
         <h3>Post details</h3>

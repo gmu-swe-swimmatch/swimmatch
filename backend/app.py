@@ -90,8 +90,11 @@ def create_app(test_config=None):
 
     with app.app_context():
         db.create_all()
+        from backend.profiles import backfill_swimmer_profiles, upgrade_profile_schema
         from backend.seed import seed_if_empty
 
+        upgrade_profile_schema()
         seed_if_empty()
+        backfill_swimmer_profiles()
 
     return app

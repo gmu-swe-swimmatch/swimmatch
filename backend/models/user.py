@@ -28,6 +28,10 @@ class User(UserMixin, db.Model):
     role = db.Column(db.String(10), nullable=False)  # "coach" | "swimmer"
     created_at = db.Column(db.DateTime(timezone=True), default=_utcnow)
 
+    swimmer_profile = db.relationship(
+        "Swimmer", back_populates="user", uselist=False, cascade="all, delete-orphan",
+    )
+
     posts = db.relationship(
         "Post",
         back_populates="coach",

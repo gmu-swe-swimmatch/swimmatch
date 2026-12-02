@@ -99,6 +99,7 @@
   </div>
 </section>
 
+{% if not current_user.is_authenticated or current_user.is_swimmer %}
 <section class="section">
   <div class="container">
     <div class="section-head section-head--row">
@@ -127,4 +128,5 @@
     </div>
   </div>
 </section>
+{% endif %}
 {% endblock %}

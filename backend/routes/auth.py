@@ -7,6 +7,7 @@ from werkzeug.security import check_password_hash, generate_password_hash
 
 from backend import login_throttle
 from backend.models import User, db
+from backend.profiles import new_swimmer_profile
 from backend.security import is_safe_redirect
 from backend.validation import validate_registration
 
@@ -39,6 +40,8 @@ def register():
             user = User(name=form["name"], email=form["email"], role=form["role"])
             user.set_password(form["password"])
             db.session.add(user)
+            if user.is_swimmer:
+                db.session.add(new_swimmer_profile(user))
             try:
                 db.session.commit()
             except IntegrityError:

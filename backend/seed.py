@@ -5,10 +5,10 @@ All schools, people and times below are FICTIONAL placeholders.
 from datetime import date
 
 from flask import current_app
-from sqlalchemy import select
+from sqlalchemy import select, update
 
 from backend.models import Post, School, SchoolEventStandard, Swimmer, SwimmerEventTime, User, db
-from backend.models.user import ROLE_COACH
+from backend.models.user import ROLE_COACH, ROLE_SWIMMER
 
 # Baseline men's SCY recruiting times (seconds) for a strong D1 program.
 # Each sample school scales these by a factor so standards look realistic.
@@ -141,11 +141,27 @@ def seed_if_empty():
 
     if current_app.config.get("SEED_DEMO_ACCOUNTS", False):
         seed_demo_coach_and_posts()
+        seed_demo_swimmer()
 
 
-# --- Demo coach + recruiting posts --------------------------------------------------------
+# --- Demo accounts + recruiting posts -----------------------------------------------------
 # Local-development credentials only (documented in README). Disable with SWIMMATCH_SEED_DEMO=0.
 DEMO_COACH = {"name": "Coach Dana Whitfield", "email": "coach@swimmatch.test", "password": "SwimCoach2026!"}
+DEMO_SWIMMER = {"name": "Avery Bennett", "email": "swimmer@swimmatch.test", "password": "SwimSwimmer2026!"}
+
+FIXTURE_COACH = {"name": "Coach Morgan Ellis", "email": "fixtures-coach@swimmatch.test", "password": "SwimFixtures2026!"}
+
+DEMO_SWIMMER_PROFILE = {
+    "first_name": "Avery", "last_name": "Bennett", "email": DEMO_SWIMMER["email"],
+    "gender": "F", "grad_year": 2028, "hometown": "Fairfax", "state": "VA",
+    "club_team": "Fairfax Aquatics", "high_school": "Fairfax High School",
+    "gpa": 3.85, "intended_major": "Computer Science",
+    "bio": "Backstroke and freestyle swimmer exploring college programs with strong academics.",
+}
+DEMO_SWIMMER_TIMES = {
+    "50_FREE": 24.80, "100_FREE": 53.60, "200_FREE": 116.40, "500_FREE": 313.20,
+    "100_BACK": 58.30, "100_BREAST": 69.10, "100_FLY": 60.40, "200_IM": 131.70,
+}
 
 SAMPLE_POSTS = [
     {
@@ -182,17 +198,99 @@ SAMPLE_POSTS = [
 ]
 
 
-def seed_demo_coach_and_posts():
-    """Create the demo coach and sample posts if they don't exist yet (works on an existing swim.db)."""
-    coach = db.session.execute(select(User).where(User.email == DEMO_COACH["email"])).scalars().first()
-    if coach is None:
-        coach = User(name=DEMO_COACH["name"], email=DEMO_COACH["email"], role=ROLE_COACH)
-        coach.set_password(DEMO_COACH["password"])
-        db.session.add(coach)
+FIXTURE_POSTS = [
+    {
+        "program_name": "Carolina Pines College Women's Swimming", "division": "NCAA D2",
+        "course": "SCY", "grad_year": 2028, "recruiting_events": ["100_BACK", "200_IM"],
+        "target_times": {"100_BACK": 58.00, "200_IM": 130.00},
+        "message": "Seeking backstroke and IM swimmers who value small classes and team leadership.",
+    },
+    {
+        "program_name": "Northwoods College Women's Swimming", "division": "NCAA D3",
+        "course": "SCY", "grad_year": 2027, "recruiting_events": ["200_FREE", "500_FREE"],
+        "target_times": {"200_FREE": 118.00, "500_FREE": 320.00},
+        "message": "Distance swimmers: tell us about your training and academic interests.",
+    },
+    {
+        "program_name": "Bluegrass Christian College Summer Recruiting", "division": "NAIA",
+        "course": "LCM", "grad_year": 2029, "recruiting_events": ["50_FREE", "100_FLY"],
+        "target_times": {"50_FREE": 28.00, "100_FLY": 66.00},
+        "message": "We welcome long-course results from sprint freestyle and butterfly prospects.",
+    },
+]
+
+
+def _seed_demo_user(data, role):
+    """Reuse a known demo login, or skip an email already held by another account."""
+    user = db.session.scalar(select(User).where(User.email == data["email"]))
+    if user is None:
+        user = User(name=data["name"], email=data["email"], role=role)
+        user.set_password(data["password"])
+        db.session.add(user)
         db.session.flush()
+    elif user.role != role or user.name != data["name"] or not user.check_password(data["password"]):
+        # The email may have been registered before demo seeding was enabled.
+        current_app.logger.warning("Skipping demo seed for %s because the address is already in use.", data["email"])
+        return None
+    return user
 
-    if db.session.execute(select(Post).limit(1)).first() is None:
-        for data in SAMPLE_POSTS:
-            db.session.add(Post(coach_id=coach.id, **data))
 
+def _seed_posts(coach, prefix, fixtures, *, adopt_legacy=False):
+    fixtures_by_key = {f"{prefix}-{index}": data for index, data in enumerate(fixtures, start=1)}
+    existing_keys = set(db.session.scalars(select(Post.seed_key).where(Post.seed_key.in_(fixtures_by_key))))
+    legacy_posts = []
+    if adopt_legacy:
+        legacy_posts = db.session.scalars(
+            select(Post).where(Post.coach_id == coach.id, Post.seed_key.is_(None)).order_by(Post.id)
+        ).all()
+
+    missing = {}
+    for seed_key, data in fixtures_by_key.items():
+        if seed_key in existing_keys:
+            continue
+        post = next(
+            (post for post in legacy_posts if all(getattr(post, key) == value for key, value in data.items())),
+            None,
+        )
+        if post is None:
+            missing[seed_key] = data
+        else:
+            # Assigning the fixture ID is not a content edit.
+            db.session.execute(
+                update(Post).where(Post.id == post.id).values(seed_key=seed_key, updated_at=Post.updated_at)
+            )
+            legacy_posts.remove(post)
+
+    if legacy_posts and missing:
+        # The original seed stored no identifier. An unmatched post could be an edited fixture.
+        current_app.logger.warning("Skipping unmatched original demo posts to preserve existing QA posts.")
+        return
+    db.session.add_all(Post(coach_id=coach.id, seed_key=key, **data) for key, data in missing.items())
+
+
+def seed_demo_coach_and_posts():
+    """Seed missing demo posts when they can be identified without duplicating existing ones."""
+    coach = _seed_demo_user(DEMO_COACH, ROLE_COACH)
+    if coach is not None:
+        _seed_posts(coach, "demo-dana", SAMPLE_POSTS, adopt_legacy=True)
+    fixture_coach = _seed_demo_user(FIXTURE_COACH, ROLE_COACH)
+    if fixture_coach is not None:
+        _seed_posts(fixture_coach, "fixture-morgan", FIXTURE_POSTS)
+    db.session.commit()
+
+
+def seed_demo_swimmer():
+    """Create Avery's account and owned profile if missing, preserving existing QA edits."""
+    user = _seed_demo_user(DEMO_SWIMMER, ROLE_SWIMMER)
+    if user is None:
+        return
+    profile = db.session.execute(select(Swimmer).where(Swimmer.user_id == user.id)).scalars().first()
+    if profile is None:
+        profile = Swimmer(user_id=user.id, **DEMO_SWIMMER_PROFILE)
+        for event, seconds in DEMO_SWIMMER_TIMES.items():
+            profile.event_times.append(SwimmerEventTime(
+                event=event, time_seconds=seconds, course="SCY",
+                meet_name="Spring Invitational (sample)", swum_on=date(2026, 4, 18),
+            ))
+        db.session.add(profile)
     db.session.commit()

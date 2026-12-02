@@ -88,7 +88,10 @@ def view_post(post_id):
     if current_user.is_authenticated and current_user.is_swimmer:
         conversation = find_conversation(current_user.id, post.id)
     # "Ask AI" overlay: this user's earlier questions about the post, newest first.
-    ai_history = recent_questions(post, current_user) if current_user.is_authenticated else []
+    ai_history = (
+        recent_questions(post, current_user)
+        if current_user.is_authenticated and current_user.is_swimmer else []
+    )
     return render_template(
         "posts/detail.html",
         post=post,

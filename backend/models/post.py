@@ -21,6 +21,7 @@ class Post(db.Model):
     __tablename__ = "posts"
 
     id = db.Column(db.Integer, primary_key=True)
+    seed_key = db.Column(db.String(80), unique=True, index=True)  # stable identity for demo fixtures
     coach_id = db.Column(db.Integer, db.ForeignKey("users.id"), nullable=False, index=True)
     program_name = db.Column(db.String(160), nullable=False)
     division = db.Column(db.String(20), nullable=False)

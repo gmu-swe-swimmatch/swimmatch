@@ -1,8 +1,10 @@
 """Server-rendered page routes."""
 from flask import Blueprint, render_template, request
+from flask_login import current_user
 from sqlalchemy import select
 
-from backend.models import Post, School, Swimmer, db
+from backend.models import Post, School, db
+from backend.profiles import swimmer_required
 from backend.routes.schools import (
     DIVISIONS,
     available_states,
@@ -14,8 +16,9 @@ pages_bp = Blueprint("pages", __name__)
 
 
 def current_swimmer():
-    # TODO: replace with the logged-in swimmer once auth exists.
-    return db.session.execute(select(Swimmer).order_by(Swimmer.id)).scalars().first()
+    if not current_user.is_authenticated or not current_user.is_swimmer:
+        return None
+    return current_user.swimmer_profile
 
 
 @pages_bp.get("/")
@@ -32,6 +35,7 @@ def index():
 
 
 @pages_bp.get("/profile")
+@swimmer_required
 def profile():
     return render_template("profile.html", swimmer=current_swimmer())
 

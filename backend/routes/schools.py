@@ -5,7 +5,8 @@ The page routes in pages.py reuse `search_schools` and `compute_match_score`.
 from flask import Blueprint, jsonify, request
 from sqlalchemy import or_, select
 
-from backend.models import School, Swimmer, db
+from backend.models import School, db
+from backend.profiles import owned_swimmer_or_404, swimmer_required
 
 schools_bp = Blueprint("schools", __name__, url_prefix="/api/schools")
 
@@ -64,9 +65,10 @@ def detail(school_id):
 
 
 @schools_bp.get("/match/<int:swimmer_id>")
+@swimmer_required
 def match(swimmer_id):
     """Rank programs for a swimmer. Stub: every score is the placeholder."""
-    swimmer = db.get_or_404(Swimmer, swimmer_id)
+    swimmer = owned_swimmer_or_404(swimmer_id)
     # TODO: implement multi-event match scoring (see compute_match_score) and sort by score.
     results = [
         {"school_id": s.id, "name": s.name, "score": compute_match_score(swimmer, s), "placeholder": True}
