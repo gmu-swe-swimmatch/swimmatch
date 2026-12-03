@@ -1,12 +1,13 @@
-"""Profile ownership, empty profiles, and non-destructive SQLite upgrades."""
+"""Profile editing, ownership, and non-destructive SQLite upgrades."""
 import sqlite3
+from datetime import date
 
 import pytest
 from sqlalchemy import event, inspect, select
 from sqlalchemy.exc import IntegrityError
 
 from backend.app import create_app
-from backend.models import Swimmer, User, db
+from backend.models import Swimmer, SwimmerEventTime, User, db
 from backend.profiles import backfill_swimmer_profiles, new_swimmer_profile, upgrade_profile_schema
 from tests.conftest import csrf, logout, register
 
@@ -79,19 +80,93 @@ def test_profile_and_api_role_guards(app, client, role, expected):
         assert client.post(path, data={"csrf_token": token}).status_code == expected
 
 
-def test_update_remains_stub_and_create_delete_unimplemented(app, client):
+def test_profile_form_saves_and_displays_edits_without_changing_account(app, client):
+    register(client)
+    swimmer_id = profile_id(app)
+    data = {
+        "csrf_token": csrf(client, "/profile"), "first_name": " Sam ", "last_name": "Lee",
+        "grad_year": "2030", "gpa": "0", "club_team": " Pool Club ", "high_school": "East HS",
+        "intended_major": "Biology", "time_50_FREE": "21.10", "time_200_FREE": "1:41.80",
+        "user_id": "99999", "role": "coach", "email": "new@example.com", "time_UNKNOWN": "22.22",
+    }
+    response = client.post(f"/athlete/{swimmer_id}/update", data=data, follow_redirects=True)
+    assert response.status_code == 200 and response.request.path == "/profile"
+    body = response.get_data(as_text=True)
+    for text in ("Profile saved.", "Sam Lee", "Pool Club", "East HS", "Biology", "21.10", "1:41.80"):
+        assert text in body
+    assert "Draft · not saved" not in body
+    assert client.get(f"/athlete/api/{swimmer_id}").json == {
+        "id": swimmer_id, "name": "Sam Lee", "grad_year": 2030, "gpa": 0,
+        "club_team": "Pool Club", "times_scy": {"50_FREE": 21.1, "200_FREE": 101.8},
+    }
+    with app.app_context():
+        swimmer = db.session.get(Swimmer, swimmer_id)
+        assert swimmer.user.name == "Test Swimmer" and swimmer.user.is_swimmer
+        assert swimmer.email is None and swimmer.user.email == "swimmer@example.com"
+
+
+def test_profile_update_edits_and_clears_only_submitted_scy_rows(app, client):
+    register(client, name="Sam")
+    swimmer_id = profile_id(app)
+    with app.app_context():
+        swimmer = db.session.get(Swimmer, swimmer_id)
+        swimmer.club_team, swimmer.gpa, swimmer.grad_year = "Old club", 3.8, 2031
+        rows = [SwimmerEventTime(event=code, course=course, time_seconds=seconds,
+                                 meet_name="Finals", swum_on=date(2026, 3, 1))
+                for code, course, seconds in (("50_FREE", "SCY", 25), ("50_FREE", "LCM", 28),
+                                              ("100_FREE", "SCY", 55), ("200_FREE", "SCY", 115))]
+        swimmer.event_times.extend(rows)
+        db.session.commit()
+        scy_id = rows[0].id
+    data = {"csrf_token": csrf(client, "/profile"), "time_50_FREE": "24.5", "time_100_FREE": "",
+            "club_team": "  ", "gpa": "", "grad_year": "", "last_name": ""}
+    for _ in range(2):
+        assert client.post(f"/athlete/{swimmer_id}/update", data=data).status_code == 302
+    with app.app_context():
+        swimmer = db.session.get(Swimmer, swimmer_id)
+        assert swimmer.first_name == "Sam" and swimmer.last_name == ""
+        assert swimmer.gpa is None and swimmer.grad_year is None and swimmer.club_team is None
+        assert {(t.event, t.course): t.time_seconds for t in swimmer.event_times} == {
+            ("50_FREE", "SCY"): 24.5, ("50_FREE", "LCM"): 28, ("200_FREE", "SCY"): 115,
+        }
+        scy = db.session.get(SwimmerEventTime, scy_id)
+        assert (scy.meet_name, scy.swum_on) == ("Finals", date(2026, 3, 1))
+
+
+@pytest.mark.parametrize("field,value", [
+    ("first_name", " "), ("last_name", "x" * 81), ("club_team", "x" * 121),
+    ("high_school", "x" * 121), ("intended_major", "x" * 121), ("grad_year", "2030.5"),
+    ("grad_year", "2023"), ("grad_year", "2036"), ("gpa", "5.01"), ("gpa", "-0.01"),
+    ("gpa", "NaN"), ("gpa", "inf"), ("gpa", "3.456"), ("time_200_FREE", "1:60.00"),
+    ("time_200_FREE", "not a time"), ("time_200_FREE", "0.00"),
+])
+def test_invalid_profile_keeps_draft_without_saving_any_edits(app, client, field, value):
+    register(client)
+    swimmer_id = profile_id(app)
+    url = f"/athlete/{swimmer_id}/update"
+    token = csrf(client, "/profile")
+    assert client.post(url, data={"csrf_token": token, "time_50_FREE": "24.80"}).status_code == 302
+    response = client.post(url, data={"csrf_token": token, "high_school": "Draft school",
+                                      "time_50_FREE": "", "time_100_FREE": "51.25", field: value})
+    assert response.status_code == 400
+    body = response.get_data(as_text=True)
+    assert 'role="alert"' in body and f'href="#{field}"' in body and 'value="51.25"' in body
+    with app.app_context():
+        swimmer = db.session.get(Swimmer, swimmer_id)
+        assert swimmer.high_school is None and swimmer.times_by_event() == {"50_FREE": 24.8}
+
+
+def test_profile_update_requires_csrf(app, client):
+    register(client)
+    swimmer_id = profile_id(app)
+    assert client.post(f"/athlete/{swimmer_id}/update", data={"first_name": "Changed"}).status_code == 400
+    assert client.get(f"/athlete/api/{swimmer_id}").json["name"] == "Test Swimmer"
+
+
+def test_create_delete_remain_unimplemented(app, client):
     register(client)
     swimmer_id = profile_id(app)
     token = csrf(client, "/profile")
-    response = client.post(f"/athlete/{swimmer_id}/update", data={
-        "csrf_token": token, "first_name": "CHANGED", "gpa": "4.0", "time_50_free": "20.00",
-    }, follow_redirects=True)
-    assert response.status_code == 200
-    assert "placeholder" in response.get_data(as_text=True)
-    with app.app_context():
-        swimmer = db.session.get(Swimmer, swimmer_id)
-        assert swimmer.first_name == "Test" and swimmer.gpa is None
-        assert swimmer.event_times == []
     assert client.post("/athlete/create", data={"csrf_token": token}).status_code == 501
     assert client.post(f"/athlete/{swimmer_id}/delete", data={"csrf_token": token}).status_code == 501
     assert client.get(f"/athlete/api/{swimmer_id}").status_code == 200

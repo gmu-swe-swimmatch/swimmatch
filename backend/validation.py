@@ -1,4 +1,4 @@
-"""Server-side validation for auth and post forms.
+"""Server-side validation for SwimMatch forms.
 
 Each validator returns (clean_data, errors). `errors` maps field name -> message;
 an empty dict means the input is valid. Nothing is saved unless errors is empty.
@@ -45,6 +45,60 @@ def parse_swim_time(text):
         return None
     total = int(minutes or 0) * 60 + seconds + int((hundredths or "0").ljust(2, "0")) / 100
     return round(total, 2)
+
+
+def validate_profile(form):
+    """Validate only submitted, editable fields; a blank optional value clears it."""
+    fields, times, errors = {}, {}, {}
+    for key, label, limit in (
+        ("first_name", "First name", 80), ("last_name", "Last name", 80),
+        ("club_team", "Club team", 120), ("high_school", "High school", 120),
+        ("intended_major", "Intended major", 120),
+    ):
+        if key not in form:
+            continue
+        value = form[key].strip()
+        if key == "first_name" and not value:
+            errors[key] = "First name is required."
+        elif len(value) > limit:
+            errors[key] = f"{label} must be {limit} characters or fewer."
+        fields[key] = value if key in ("first_name", "last_name") else value or None
+
+    if "grad_year" in form:
+        raw = form["grad_year"].strip()
+        if not raw:
+            fields["grad_year"] = None
+        elif re.fullmatch(r"[0-9]{4}", raw) and 2024 <= int(raw) <= 2035:
+            fields["grad_year"] = int(raw)
+        else:
+            errors["grad_year"] = "Graduation year must be between 2024 and 2035."
+
+    if "gpa" in form:
+        raw = form["gpa"].strip()
+        if not raw:
+            fields["gpa"] = None
+        elif re.fullmatch(r"(?:[0-9]+(?:\.[0-9]{0,2})?|\.[0-9]{1,2})", raw) and float(raw) <= 5:
+            fields["gpa"] = float(raw)
+        else:
+            errors["gpa"] = "GPA must be between 0 and 5, with at most two decimal places."
+
+    for code, label in EVENT_LABELS.items():
+        key = f"time_{code}"
+        if key not in form:
+            continue
+        raw = form[key].strip()
+        if not raw:
+            times[code] = None
+            continue
+        seconds = parse_swim_time(raw)
+        low, high = EVENT_TIME_BOUNDS[code]
+        if seconds is None:
+            errors[key] = f"{label}: enter a time like 21.10 or 1:41.80."
+        elif not low <= seconds <= high:
+            errors[key] = f"{label}: enter a time between {low} and {high} seconds."
+        else:
+            times[code] = seconds
+    return {"fields": fields, "times": times}, errors
 
 
 def grad_year_choices():
