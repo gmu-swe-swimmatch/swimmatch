@@ -9,9 +9,8 @@ the swimmer profile. It models each athlete as a **set of event times** (50 Free
 200 Free, 500 Free, 100 Back, 100 Breast, 100 Fly, 200 IM) and compares them against each
 program's **per-event recruiting standards**.
 
-> **Status:** Accounts and coach recruiting posts are working. The matching scaffold still uses
-> placeholder logic: match scoring is hardcoded (`# TODO: implement multi-event match scoring`
-> in `backend/routes/schools.py`), and the swimmer profile form doesn't save yet.
+> **Status:** Accounts, coach recruiting posts, and swimmer profile edits are working.
+> Match scoring is still hardcoded in `backend/routes/schools.py`.
 
 ## Running locally
 
@@ -99,6 +98,11 @@ to the login page. If a coach deletes a post, its conversations stay (marked "po
 
 `/profile` shows the logged-in swimmer's own profile. Athlete reads and updates,
 and personalized match requests require swimmer login and profile ownership.
+`POST /athlete/<id>/update` saves profile names, graduation year, GPA, club team, high
+school, intended major, and best SCY times. Enter times as seconds (`24.80`) or
+minutes and seconds (`1:41.80`). Clearing an optional field or time removes its value;
+omitted fields and other courses are unchanged. If any entry is invalid, nothing is saved.
+Editing the profile does not change the login account.
 `/schools`, `/schools/<id>`, `/api/schools/`, and `/api/schools/<id>` remain public;
 program-discovery and profile links are hidden from coaches throughout navigation and the homepage.
 
@@ -127,7 +131,7 @@ requirements.txt
 backend/
   app.py                # create_app(): config, SQLite, security, blueprints, filters, db.create_all()
   security.py           # Flask-Login setup, coach_required, CSRF check, safe-redirect helper
-  validation.py         # server-side validation for registration + post forms, time parsing
+  validation.py         # server-side form validation and swim-time parsing
   seed.py               # fictional sample programs, linked QA profile, accounts + posts
   profiles.py           # profile ownership, SQLite upgrades, missing-profile backfill
   models/

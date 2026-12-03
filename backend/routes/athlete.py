@@ -1,7 +1,9 @@
-"""Swimmer profile CRUD — stubbed for the scaffold."""
-from flask import Blueprint, flash, jsonify, redirect, url_for
+"""Account-owned swimmer profile routes."""
+from flask import Blueprint, flash, jsonify, redirect, render_template, request, url_for
 
+from backend.models import SwimmerEventTime, db
 from backend.profiles import owned_swimmer_or_404, swimmer_required
+from backend.validation import validate_profile
 
 athlete_bp = Blueprint("athlete", __name__, url_prefix="/athlete")
 
@@ -16,13 +18,26 @@ def get_swimmer(swimmer_id):
 @athlete_bp.post("/<int:swimmer_id>/update")
 @swimmer_required
 def update_swimmer(swimmer_id):
-    """Handle the profile edit form.
+    swimmer = owned_swimmer_or_404(swimmer_id)
+    data, errors = validate_profile(request.form)
+    if errors:
+        return render_template("profile.html", swimmer=swimmer, values=request.form, errors=errors), 400
 
-    TODO: validate form fields, parse times like "1:41.80" into seconds,
-    upsert SwimmerEventTime rows (SCY), and commit.
-    """
-    owned_swimmer_or_404(swimmer_id)
-    flash("Saving profiles isn't wired up yet — this form is a placeholder.", "info")
+    for code, _, row in swimmer.ordered_times():
+        if code not in data["times"]:
+            continue
+        seconds = data["times"][code]
+        if seconds is None:
+            if row is not None:
+                swimmer.event_times.remove(row)
+        elif row is None:
+            swimmer.event_times.append(SwimmerEventTime(event=code, course="SCY", time_seconds=seconds))
+        else:
+            row.time_seconds = seconds
+    for key, value in data["fields"].items():
+        setattr(swimmer, key, value)
+    db.session.commit()
+    flash("Profile saved.", "success")
     return redirect(url_for("pages.profile"))
 
 
