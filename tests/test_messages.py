@@ -2,7 +2,7 @@
 import pytest
 from sqlalchemy import select
 
-from backend.models import Conversation, Message, Post, User, db
+from backend.models import Conversation, Message, Post, SwimmerEventTime, User, db
 from tests.conftest import csrf, login, logout, register
 
 
@@ -121,6 +121,36 @@ def test_coach_sees_and_replies(app, client, setup):
     assert "I swim a 47.2" in page and "send your schedule" in page
 
 
+def test_coach_can_open_senders_read_only_profile(app, client, setup):
+    send_new(client, setup)
+    conversation_id = only_conversation(app)
+    thread_url = f"/messages/{conversation_id}"
+    profile_url = f"{thread_url}/swimmer-profile"
+    with app.app_context():
+        swimmer = db.session.get(Conversation, conversation_id).swimmer.swimmer_profile
+        swimmer.club_team = "Prairie Dolphins"
+        swimmer.event_times.append(SwimmerEventTime(event="100_FREE", time_seconds=47.21, course="SCY"))
+        db.session.commit()
+
+    assert client.get(profile_url).status_code == 403
+    assert profile_url not in client.get(thread_url).get_data(as_text=True)
+    logout(client)
+    login(client, email="coach@example.com")
+    for url in ("/messages/", "/messages/?view=by-post"):
+        html = client.get(url).get_data(as_text=True)
+        assert "Sam Swimmer" in html and f'href="{thread_url}"' in html
+        assert profile_url not in html
+    thread = client.get(thread_url).get_data(as_text=True)
+    assert f'href="{profile_url}">Sam Swimmer</a>' in thread
+
+    response = client.get(profile_url)
+    assert response.status_code == 200
+    page = response.get_data(as_text=True)
+    assert "Sam Swimmer" in page and "Prairie Dolphins" in page and "47.21" in page
+    assert f'href="{thread_url}"' in page
+    assert "Edit profile" not in page and "See my matches" not in page
+
+
 def test_unread_badge_and_mark_read(app, client, setup):
     send_new(client, setup)
     convo_id = only_conversation(app)
@@ -157,6 +187,7 @@ def test_other_users_cannot_view_or_reply(app, client, setup):
     for role, email in (("swimmer", "other@example.com"), ("coach", "coach2@example.com")):
         register(client, role=role, email=email)
         assert client.get(f"/messages/{convo_id}").status_code == 403
+        assert client.get(f"/messages/{convo_id}/swimmer-profile").status_code == 403
         assert reply(client, convo_id, "sneaky").status_code == 403
         assert "I swim a 47.2" not in client.get("/messages/").get_data(as_text=True)
         logout(client)
@@ -165,7 +196,7 @@ def test_other_users_cannot_view_or_reply(app, client, setup):
         assert db.session.query(Message).count() == 1
 
 
-@pytest.mark.parametrize("path", ["/messages/", "/messages/new/1", "/messages/1"])
+@pytest.mark.parametrize("path", ["/messages/", "/messages/new/1", "/messages/1", "/messages/1/swimmer-profile"])
 def test_visitors_sent_to_login(client, path):
     r = client.get(path)
     assert r.status_code == 302 and "/login" in r.location

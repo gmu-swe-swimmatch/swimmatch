@@ -41,6 +41,7 @@ def test_fixture_posts_have_separate_owner_and_survive_restart(app, client):
         seed_if_empty()
         posts = db.session.execute(select(Post).order_by(Post.seed_key)).scalars().all()
         assert len(posts) == 6 and len({post.seed_key for post in posts}) == 6
+        assert all("Men's Swimming" in post.program_name for post in posts)
         dana = db.session.execute(select(User).where(User.email == DEMO_COACH['email'])).scalar_one()
         fixture_coach = db.session.execute(select(User).where(User.email == FIXTURE_COACH['email'])).scalar_one()
         own = next(post for post in posts if post.coach_id == dana.id)
@@ -145,3 +146,29 @@ def test_demo_flag_disables_all_demo_accounts_and_posts(app):
         seed_if_empty()
         assert db.session.execute(select(User)).first() is None
         assert db.session.execute(select(Post)).first() is None
+
+
+def test_previous_demo_posts_upgrade_in_place(app):
+    with app.app_context():
+        app.config['SEED_DEMO_ACCOUNTS'] = True
+        seed_if_empty()
+        posts = {post.seed_key: post for post in db.session.scalars(select(Post))}
+        legacy = posts['demo-dana-3']
+        legacy_id = legacy.id
+        legacy.seed_key = None
+        legacy.program_name = 'Lakeshore State University Summer Long Course'
+        keyed = posts['fixture-morgan-1']
+        keyed.program_name = "Carolina Pines College Women's Swimming"
+        keyed.target_times = {"100_BACK": 57.50}  # Custom QA edit.
+        keyed.message = 'New practice schedule'
+        db.session.commit()
+        edited_at = keyed.updated_at
+
+        for _ in range(2):
+            seed_if_empty()
+            adopted = db.session.get(Post, legacy_id)
+            assert adopted.seed_key == 'demo-dana-3' and "Men's Swimming" in adopted.program_name
+            assert keyed.program_name == "Carolina Pines College Men's Swimming"
+            assert keyed.target_times == {"100_BACK": 57.50}
+            assert keyed.message == 'New practice schedule' and keyed.updated_at == edited_at
+            assert len(db.session.scalars(select(Post)).all()) == 6

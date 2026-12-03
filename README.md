@@ -2,7 +2,8 @@
 
 SwimMatch is a two-sided college swimming recruiting platform. **Coaches** post what their
 program is recruiting for (events, target times, course and graduation year), and **swimmers
-and visitors** browse those posts.
+and visitors** can search posts by event (e.g. `200 free`), post title or coach name, and narrow
+the results by division, course and graduation year.
 
 The original swimmer-side matching scaffold is still here: program search, school detail and
 the swimmer profile. It models each athlete as a **set of event times** (50 Free, 100 Free,
@@ -29,7 +30,7 @@ On first start the app creates `swim.db` (SQLite) in the project root. New table
 by `db.create_all()`. Startup also applies an idempotent SQLite upgrade for profile ownership
 and demo-post identifiers, preserving existing rows, then creates missing account profiles.
 On an empty database it seeds 8 sample programs. With demo seeding enabled it also creates
-the QA accounts, Avery's linked profile with eight sample event times, and 6 recruiting posts,
+the QA accounts, Avery's linked profile with eight sample event times, and 6 men’s swimming recruiting posts,
 including additional posts under a separate fixture account. Delete `swim.db` and restart only
 to intentionally reset all local data.
 
@@ -86,6 +87,7 @@ who doesn't own the post, gets **403 Forbidden**.
 |----------|-----------------------------|--------------------------------|--------------------------------------------|
 | GET      | `/messages/`                | logged in                      | Inbox: your conversations, newest first    |
 | GET/POST | `/messages/new/<post_id>`   | swimmer                        | Message the coach who made a post          |
+| GET      | `/messages/<id>/swimmer-profile` | the coach in the conversation | View the swimmer’s read-only profile and best times |
 | GET/POST | `/messages/<id>`            | the swimmer and coach in it    | View a conversation and reply              |
 
 Swimmers start conversations from a post's "Message coach" button. Each swimmer gets one
@@ -96,7 +98,7 @@ to the login page. If a coach deletes a post, its conversations stay (marked "po
 
 ### Profiles and program browsing
 
-`/profile` shows the logged-in swimmer's own profile. Athlete reads and updates,
+`/profile` shows the logged-in swimmer's own profile. Athlete API reads and updates,
 and personalized match requests require swimmer login and profile ownership.
 `POST /athlete/<id>/update` saves profile names, graduation year, GPA, club team, high
 school, intended major, and best SCY times. Enter times as seconds (`24.80`) or
@@ -166,8 +168,7 @@ frontend/
 - `users`: id, name, email (unique, stored lowercased), password_hash, role, created_at.
 - `posts`: id, seed_key (unique nullable demo-fixture identifier), coach_id → users.id, program_name, division, recruiting_events (JSON list of
   event codes), target_times (JSON `{event: seconds}`), course (`SCY`/`LCM`), grad_year, message,
-  created_at, updated_at. JSON columns are used because a post's events are always read and
-  written together with the post. Move them to a related table if posts ever need to be filtered by event.
+  created_at, updated_at. Board search matches event labels against the codes in each post’s JSON list.
 - `conversations`: id, swimmer_id → users.id, coach_id → users.id, post_id → posts.id (nullable,
   set to NULL if the post is deleted), subject (program name copy), created_at, last_message_at.
   Unique on (swimmer_id, post_id).
@@ -179,6 +180,6 @@ frontend/
 
 ## Next steps / out of scope for now
 
-- Filtering by event and bookmarking posts
+- Bookmarking posts
 - Multi-event match scoring in `compute_match_score`
 - Women's standards and LCM → SCY conversion

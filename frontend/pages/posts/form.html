@@ -79,8 +79,20 @@
               <label class="event-row__time">
                 <span class="sr-only">{{ label }} target time</span>
                 <input type="text" name="time_{{ code }}" inputmode="decimal" placeholder="Target time"
-                       value="{{ values.get('time_' ~ code, '') }}">
+                       value="{{ values.get('time_' ~ code, '') }}" aria-describedby="range-{{ code }}">
               </label>
+              <div id="range-{{ code }}" class="event-row__range hint">
+                {% for course in courses %}
+                  {% set bounds = event_time_bounds[course].get(code) %}
+                  <span data-course="{{ course }}">
+                    {% if bounds %}
+                      {{ course }} target range: {{ bounds[0]|swimtime }} &ndash; {{ bounds[1]|swimtime }}
+                    {% else %}
+                      {{ label }} is a yards-only event. Switch to SCY or deselect this event.
+                    {% endif %}
+                  </span>
+                {% endfor %}
+              </div>
             </div>
           {% endfor %}
         </div>

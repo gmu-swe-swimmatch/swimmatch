@@ -5,7 +5,10 @@
 <section class="page-header">
   <div class="container">
     <a class="back-link" href="{{ url_for('messages.inbox') }}">&larr; All messages</a>
-    <h1>{{ other.name }}</h1>
+    {% if current_user.is_coach %}
+      {% set profile_url = url_for('messages.swimmer_profile', conversation_id=conversation.id) %}
+    {% endif %}
+    <h1>{% if profile_url %}<a class="link-light" href="{{ profile_url }}">{{ other.name }}</a>{% else %}{{ other.name }}{% endif %}</h1>
     <p class="lead">
       {{ 'Swimmer' if other.is_swimmer else 'Coach' }} ·
       {% if conversation.post %}
@@ -25,7 +28,9 @@
           {% set mine = message.sender_id == current_user.id %}
           <li class="bubble {{ 'bubble--mine' if mine else 'bubble--theirs' }}" {% if loop.last %}id="latest"{% endif %}>
             <div class="bubble__meta">
-              <strong>{{ 'You' if mine else message.sender.name }}</strong>
+              <strong>
+                {% if mine %}You{% elif profile_url %}<a href="{{ profile_url }}">{{ other.name }}</a>{% else %}{{ message.sender.name }}{% endif %}
+              </strong>
               <span>{{ message.created_at.strftime('%b %d, %Y · %I:%M %p') }} UTC</span>
             </div>
             <div class="bubble__body">{{ message.body }}</div>

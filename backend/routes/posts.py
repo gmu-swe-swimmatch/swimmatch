@@ -15,7 +15,7 @@ from backend.services.posts import (
     parse_post_filters,
     search_posts,
 )
-from backend.validation import grad_year_choices, validate_post
+from backend.validation import EVENT_TIME_BOUNDS_BY_COURSE, grad_year_choices, validate_post
 
 posts_bp = Blueprint("posts", __name__, url_prefix="/posts")
 
@@ -29,7 +29,10 @@ def _get_owned_post_or_403(post_id):
 
 
 def _form_context(**extra):
-    return {"divisions": DIVISIONS, "courses": COURSES, "grad_years": grad_year_choices(), **extra}
+    return {
+        "divisions": DIVISIONS, "courses": COURSES, "grad_years": grad_year_choices(),
+        "event_time_bounds": EVENT_TIME_BOUNDS_BY_COURSE, **extra,
+    }
 
 
 def _form_from_post(post):
@@ -63,7 +66,7 @@ def _apply(post, data):
 @posts_bp.get("/")
 def list_posts():
     """Browse page: read the filters from the URL, let the service find the posts, render them."""
-    # TODO: filtering by event and bookmarking are out of scope for this build.
+    query = request.args.get("q", "").strip()
     filters = parse_post_filters(
         division=request.args.get("division", ""),
         course=request.args.get("course", ""),
@@ -71,7 +74,8 @@ def list_posts():
     )
     return render_template(
         "posts/list.html",
-        posts=search_posts(filters),
+        posts=search_posts(filters, query),
+        query=query,
         filters=filters,
         active_filters=count_active_filters(filters),
         divisions=DIVISIONS,

@@ -10,6 +10,7 @@ from flask import Blueprint, abort, flash, redirect, render_template, request, u
 from flask_login import current_user, login_required
 
 from backend.models import Conversation, Post, db
+from backend.security import coach_required
 from backend.services.messages import (
     conversations_for,
     count_active_inbox_filters,
@@ -90,6 +91,17 @@ def new_message(post_id):
     return render_template(
         "messages/new.html", post=post, values=values, errors=errors, max_length=MESSAGE_MAX_LENGTH
     ), (400 if errors else 200)
+
+
+@messages_bp.get("/<int:conversation_id>/swimmer-profile")
+@coach_required
+def swimmer_profile(conversation_id):
+    conversation = db.get_or_404(Conversation, conversation_id)
+    if conversation.coach_id != current_user.id:
+        abort(403)
+    return render_template(
+        "profile.html", swimmer=conversation.swimmer.swimmer_profile, conversation=conversation
+    )
 
 
 @messages_bp.route("/<int:conversation_id>", methods=["GET", "POST"])

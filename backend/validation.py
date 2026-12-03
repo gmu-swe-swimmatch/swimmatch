@@ -15,20 +15,32 @@ EMAIL_RE = re.compile(r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
 TIME_RE = re.compile(r"^(?:(\d{1,2}):)?(\d{1,2})(?:\.(\d{1,2}))?$")
 PASSWORD_MIN_LENGTH = 8
 
-# Rough plausibility bounds in seconds. The floor sits just under SCY world-record pace so
-# obvious typos ("4.65" for 46.50) are caught; the ceiling catches swapped minutes/seconds.
-EVENT_TIME_BOUNDS = {
-    "50_FREE": (17, 60),
-    "100_FREE": (39, 120),
-    "200_FREE": (88, 240),
-    "500_FREE": (240, 720),
-    "100_BACK": (43, 120),
-    "100_BREAST": (49, 130),
-    "100_FLY": (42, 120),
-    "200_IM": (95, 260),
+# Inclusive plausibility limits in seconds, used by validation and the post form.
+# LCM has no 500 Free. Omitted events are unavailable for that course.
+EVENT_TIME_BOUNDS_BY_COURSE = {
+    "SCY": {
+        "50_FREE": (17, 60),
+        "100_FREE": (39, 120),
+        "200_FREE": (88, 240),
+        "500_FREE": (240, 720),
+        "100_BACK": (43, 120),
+        "100_BREAST": (49, 130),
+        "100_FLY": (42, 120),
+        "200_IM": (95, 260),
+    },
+    "LCM": {
+        "50_FREE": (20, 70),
+        "100_FREE": (45, 140),
+        "200_FREE": (100, 280),
+        "100_BACK": (49, 140),
+        "100_BREAST": (55, 150),
+        "100_FLY": (48, 140),
+        "200_IM": (110, 300),
+    },
 }
-# Events that only exist in yards (LCM swims 400 Free instead of 500 Free).
-SCY_ONLY_EVENTS = {"500_FREE"}
+
+# Swimmer profiles record SCY times and look up limits by event code.
+EVENT_TIME_BOUNDS = EVENT_TIME_BOUNDS_BY_COURSE["SCY"]
 
 POST_LIMITS = {"program_name": 160, "message": 4000}
 MESSAGE_MAX_LENGTH = 2000
@@ -178,6 +190,7 @@ def validate_post(form):
     selected = [code for code in EVENT_CODES if form.get(f"event_{code}")]
     target_times = {}
     time_errors = []
+    course_bounds = EVENT_TIME_BOUNDS_BY_COURSE.get(data["course"])
     for code in EVENT_CODES:
         label = EVENT_LABELS[code]
         raw = (form.get(f"time_{code}") or "").strip()
@@ -185,7 +198,9 @@ def validate_post(form):
             if raw:
                 time_errors.append(f"You entered a time for {label} but didn't select it as a recruiting event.")
             continue
-        if data["course"] == "LCM" and code in SCY_ONLY_EVENTS:
+        if course_bounds is None:
+            continue  # The course field already has an error.
+        if code not in course_bounds:
             time_errors.append(f"{label} is a yards-only event; it can't be used with LCM.")
             continue
         if not raw:
@@ -195,7 +210,7 @@ def validate_post(form):
         if seconds is None:
             time_errors.append(f"{label}: “{raw}” isn't a valid time. Use 46.50 or 1:41.80.")
             continue
-        low, high = EVENT_TIME_BOUNDS[code]
+        low, high = course_bounds[code]
         if not (low <= seconds <= high):
             time_errors.append(f"{label}: “{raw}” is outside the realistic range for this event.")
             continue
