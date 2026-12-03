@@ -186,7 +186,7 @@ SAMPLE_POSTS = [
                    "and distance freestylers who love aerobic work and are still improving quickly.",
     },
     {
-        "program_name": "Lakeshore State University Summer Long Course",
+        "program_name": "Lakeshore State University Men's Swimming - Summer Long Course",
         "division": "NCAA D1",
         "course": "LCM",
         "grad_year": 2027,
@@ -200,24 +200,42 @@ SAMPLE_POSTS = [
 
 FIXTURE_POSTS = [
     {
-        "program_name": "Carolina Pines College Women's Swimming", "division": "NCAA D2",
+        "program_name": "Carolina Pines College Men's Swimming", "division": "NCAA D2",
         "course": "SCY", "grad_year": 2028, "recruiting_events": ["100_BACK", "200_IM"],
-        "target_times": {"100_BACK": 58.00, "200_IM": 130.00},
+        "target_times": {"100_BACK": 51.27, "200_IM": 114.89},
         "message": "Seeking backstroke and IM swimmers who value small classes and team leadership.",
     },
     {
-        "program_name": "Northwoods College Women's Swimming", "division": "NCAA D3",
+        "program_name": "Northwoods College Men's Swimming", "division": "NCAA D3",
         "course": "SCY", "grad_year": 2027, "recruiting_events": ["200_FREE", "500_FREE"],
-        "target_times": {"200_FREE": 118.00, "500_FREE": 320.00},
+        "target_times": {"200_FREE": 108.56, "500_FREE": 292.49},
         "message": "Distance swimmers: tell us about your training and academic interests.",
     },
     {
-        "program_name": "Bluegrass Christian College Summer Recruiting", "division": "NAIA",
+        "program_name": "Bluegrass Christian College Men's Swimming - Summer Recruiting", "division": "NAIA",
         "course": "LCM", "grad_year": 2029, "recruiting_events": ["50_FREE", "100_FLY"],
-        "target_times": {"50_FREE": 28.00, "100_FLY": 66.00},
+        "target_times": {"50_FREE": 24.50, "100_FLY": 58.00},
         "message": "We welcome long-course results from sprint freestyle and butterfly prospects.",
     },
 ]
+
+
+# Previous fixture values allow existing boards to upgrade in place and keep QA edits.
+PREVIOUS_POST_FIELDS = {
+    "demo-dana-3": {"program_name": "Lakeshore State University Summer Long Course"},
+    "fixture-morgan-1": {
+        "program_name": "Carolina Pines College Women's Swimming",
+        "target_times": {"100_BACK": 58.00, "200_IM": 130.00},
+    },
+    "fixture-morgan-2": {
+        "program_name": "Northwoods College Women's Swimming",
+        "target_times": {"200_FREE": 118.00, "500_FREE": 320.00},
+    },
+    "fixture-morgan-3": {
+        "program_name": "Bluegrass Christian College Summer Recruiting",
+        "target_times": {"50_FREE": 28.00, "100_FLY": 66.00},
+    },
+}
 
 
 def _seed_demo_user(data, role):
@@ -237,7 +255,9 @@ def _seed_demo_user(data, role):
 
 def _seed_posts(coach, prefix, fixtures, *, adopt_legacy=False):
     fixtures_by_key = {f"{prefix}-{index}": data for index, data in enumerate(fixtures, start=1)}
-    existing_keys = set(db.session.scalars(select(Post.seed_key).where(Post.seed_key.in_(fixtures_by_key))))
+    keyed_posts = {
+        post.seed_key: post for post in db.session.scalars(select(Post).where(Post.seed_key.in_(fixtures_by_key)))
+    }
     legacy_posts = []
     if adopt_legacy:
         legacy_posts = db.session.scalars(
@@ -246,20 +266,31 @@ def _seed_posts(coach, prefix, fixtures, *, adopt_legacy=False):
 
     missing = {}
     for seed_key, data in fixtures_by_key.items():
-        if seed_key in existing_keys:
-            continue
-        post = next(
-            (post for post in legacy_posts if all(getattr(post, key) == value for key, value in data.items())),
-            None,
-        )
+        previous = PREVIOUS_POST_FIELDS.get(seed_key, {})
+        post = keyed_posts.get(seed_key)
+        changes = {}
         if post is None:
-            missing[seed_key] = data
-        else:
-            # Assigning the fixture ID is not a content edit.
-            db.session.execute(
-                update(Post).where(Post.id == post.id).values(seed_key=seed_key, updated_at=Post.updated_at)
-            )
+            # Untagged originals can match either version of the shipped fixture.
+            for candidate in legacy_posts:
+                fields = {field: getattr(candidate, field) for field in data}
+                if fields == data or fields == {**data, **previous}:
+                    post = candidate
+                    break
+            if post is None:
+                missing[seed_key] = data
+                continue
             legacy_posts.remove(post)
+            changes["seed_key"] = seed_key
+        if post.coach_id != coach.id:
+            continue
+        for field, old_value in previous.items():
+            if getattr(post, field) == old_value:
+                changes[field] = data[field]
+        if changes:
+            # Retain the coach's modification timestamp when refreshing fixture data.
+            db.session.execute(
+                update(Post).where(Post.id == post.id).values(**changes, updated_at=Post.updated_at)
+            )
 
     if legacy_posts and missing:
         # The original seed stored no identifier. An unmatched post could be an edited fixture.

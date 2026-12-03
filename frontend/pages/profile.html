@@ -1,12 +1,17 @@
 {% extends "base.html" %}
-{% block title %}My swimmer profile{% endblock %}
+{% block title %}{{ conversation.swimmer.name ~ ' | Swimmer profile' if conversation else 'My swimmer profile' }}{% endblock %}
 
 {% block content %}
 <section class="page-header">
   <div class="container">
+    {% if conversation %}
+      <a class="back-link" href="{{ url_for('messages.thread', conversation_id=conversation.id) }}">&larr; Back to conversation</a>
+    {% endif %}
     <p class="eyebrow eyebrow--light">Swimmer profile</p>
-    <h1>{{ swimmer.full_name if swimmer else 'Your profile' }}</h1>
-    <p class="lead">Your times are the core of every match. Keep them current after each big meet.</p>
+    <h1>{{ swimmer.full_name if swimmer else (conversation.swimmer.name if conversation else 'Your profile') }}</h1>
+    {% if current_user.is_swimmer %}
+      <p class="lead">Your times are the core of every match. Keep them current after each big meet.</p>
+    {% endif %}
   </div>
 </section>
 
@@ -15,7 +20,7 @@
   <div class="container">
     <div class="card empty-state">
       <h2>No swimmer profile yet</h2>
-      <p>Your account needs a swimmer profile. Contact the SwimMatch team to finish profile setup.</p>
+      {% if current_user.is_swimmer %}<p>Your account needs a swimmer profile. Contact the SwimMatch team to finish profile setup.</p>{% endif %}
     </div>
   </div>
 </section>
@@ -33,7 +38,9 @@
         <div><dt>Intended major</dt><dd>{{ swimmer.intended_major or '—' }}</dd></div>
       </dl>
       {% if swimmer.bio %}<p class="profile-card__bio">{{ swimmer.bio }}</p>{% endif %}
-      <a class="btn btn-accent btn-block" href="{{ url_for('pages.schools') }}">See my matches</a>
+      {% if current_user.is_swimmer %}
+        <a class="btn btn-accent btn-block" href="{{ url_for('pages.schools') }}">See my matches</a>
+      {% endif %}
     </aside>
 
     <div class="profile-main">
@@ -61,6 +68,7 @@
         </div>
       </div>
 
+      {% if current_user.is_swimmer %}
       <form class="card profile-form" method="post" action="{{ url_for('athlete.update_swimmer', swimmer_id=swimmer.id) }}">
         {{ csrf_field() }}
         <div class="card__head">
@@ -98,6 +106,7 @@
           <button type="submit" class="btn btn-primary">Save changes</button>
         </div>
       </form>
+      {% endif %}
     </div>
   </div>
 </section>

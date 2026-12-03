@@ -1,9 +1,15 @@
 """Business logic for coach recruiting posts."""
-from sqlalchemy import select
+from sqlalchemy import func, or_, select
 
-from backend.models import Post, db
+from backend.models import EVENTS, Post, User, db
 from backend.models.post import COURSES
 from backend.validation import DIVISIONS, validate_post
+
+
+STROKE_ABBREVIATIONS = {
+    "freestyle": "free", "backstroke": "back", "breaststroke": "breast",
+    "butterfly": "fly", "individual medley": "im",
+}
 
 
 def parse_post_filters(division="", course="", grad_year=""):
@@ -24,9 +30,21 @@ def parse_post_filters(division="", course="", grad_year=""):
     }
 
 
-def search_posts(filters):
-    """Return the posts that match the given filters, newest first."""
+def search_posts(filters, query=""):
+    """Search post titles, coach names and recruiting events within the browse filters."""
     stmt = select(Post).order_by(Post.created_at.desc(), Post.id.desc())
+    term = query.strip().lower()
+    if term:
+        matches = [func.instr(func.lower(field), term) > 0 for field in (Post.program_name, User.name)]
+        # Match a single event label, then check membership in this post's JSON array.
+        event_term = " ".join(term.split())
+        for stroke, short in STROKE_ABBREVIATIONS.items():
+            event_term = event_term.replace(stroke, short)
+        event_codes = [code for code, label in EVENTS if event_term in label.lower()]
+        if event_codes:
+            events = func.json_each(Post.recruiting_events).table_valued("value")
+            matches.append(select(1).select_from(events).where(events.c.value.in_(event_codes)).exists())
+        stmt = stmt.join(Post.coach).where(or_(*matches))
     if filters["division"]:
         stmt = stmt.where(Post.division == filters["division"])
     if filters["course"]:

@@ -3,7 +3,7 @@
 Storage note: `recruiting_events` is a JSON list of event codes (e.g. ["100_FREE", "200_IM"])
 and `target_times` is a JSON object of {event_code: seconds}. Unlike swimmer times and school
 standards (related tables, see swimmer.py), a post's events are always read and written as one
-unit with the post and are never queried individually, so JSON columns keep this simpler.
+unit with the post. Board search checks event membership in the JSON list.
 If we later need "find posts recruiting 100 Fly under 50.00", move these into a related table.
 """
 from datetime import datetime, timezone

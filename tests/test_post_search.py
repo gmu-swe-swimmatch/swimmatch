@@ -1,4 +1,6 @@
 """Browse / filter coach posts: business logic in backend/services/posts.py."""
+import pytest
+
 from backend.models import Post, User, db
 from backend.services.posts import (
     available_grad_years,
@@ -9,21 +11,22 @@ from backend.services.posts import (
 
 
 def _add_posts(app):
-    """One coach with three posts that differ by division, course and grad year."""
+    """Two coaches sharing a board, with overlapping events and different filters."""
     with app.app_context():
-        coach = User(name="Coach", email="coach@example.com", role="coach")
+        coach = User(name="Coach Taylor Reed", email="coach@example.com", role="coach")
         coach.set_password("password123")
-        db.session.add(coach)
+        other = User(name="Coach Kim Lane", email="lane@example.com", role="coach", password_hash="unused")
+        db.session.add_all([coach, other])
         db.session.flush()
-        for program, division, course, year in [
-            ("Riverbend", "NCAA D2", "SCY", 2027),
-            ("Northfield", "NCAA D2", "LCM", 2028),
-            ("Lakeshore", "NCAA D3", "SCY", 2027),
+        for author, program, division, course, year, events in [
+            (coach, "Riverbend", "NCAA D2", "SCY", 2027, ["100_BACK", "200_FREE"]),
+            (coach, "Northfield Relay Openings", "NCAA D2", "LCM", 2028, ["200_FREE"]),
+            (other, "Lakeshore", "NCAA D3", "SCY", 2027, ["100_BACK"]),
         ]:
             db.session.add(Post(
-                coach_id=coach.id, program_name=program, division=division, course=course,
-                grad_year=year, message="Recruiting.", recruiting_events=["200_FREE"],
-                target_times={"200_FREE": 102.0},
+                coach_id=author.id, program_name=program, division=division, course=course,
+                grad_year=year, message="Recruiting.", recruiting_events=events,
+                target_times={},
             ))
         db.session.commit()
 
@@ -74,3 +77,28 @@ def test_browse_page_shows_filtered_posts(app, client):
     _add_posts(app)
     html = client.get("/posts/?division=NCAA+D3").get_data(as_text=True)
     assert "Lakeshore" in html and "Riverbend" not in html
+
+
+@pytest.mark.parametrize(("query", "expected"), [
+    ("200 free", ["Northfield Relay Openings", "Riverbend"]),
+    ("  100   BACK  ", ["Lakeshore", "Riverbend"]),
+    ("200 freestyle", ["Northfield Relay Openings", "Riverbend"]),
+    ("lay open", ["Northfield Relay Openings"]),
+    ("r REED", ["Northfield Relay Openings", "Riverbend"]),
+    ("Recruiting.", []),  # The message body is outside the search fields.
+    ("%", []),
+    ("_", []),
+])
+def test_text_search(app, query, expected):
+    _add_posts(app)
+    with app.app_context():
+        assert [p.program_name for p in search_posts(parse_post_filters(), query)] == expected
+
+
+def test_browse_search_combines_with_filters(app, client):
+    _add_posts(app)
+    html = client.get("/posts/", query_string={"q": "100 back", "division": "NCAA D3"}).get_data(as_text=True)
+    assert 'name="q" value="100 back"' in html
+    assert "Lakeshore" in html and "Riverbend" not in html and "Northfield" not in html
+    empty = client.get("/posts/?q=nonexistent").get_data(as_text=True)
+    assert "No matching posts" in empty and "Show all posts" in empty

@@ -19,53 +19,61 @@
 
 <section class="section section--tight">
   <div class="container">
-    {# Filter dropdown: a plain GET form inside <details>, so it works without JavaScript. #}
-    <div class="results-meta">
-      <p><strong>{{ posts|length }}</strong> post{{ '' if posts|length == 1 else 's' }}</p>
+    <form method="get" action="{{ url_for('posts.list_posts') }}" role="search">
+      <div class="post-search">
+        <label>Search coach posts
+          <input type="search" name="q" value="{{ query }}" placeholder="Event, post title or coach name">
+        </label>
+        <button type="submit" class="btn btn-primary">Search</button>
+      </div>
+      <div class="results-meta">
+        <p><strong>{{ posts|length }}</strong> post{{ '' if posts|length == 1 else 's' }}</p>
 
-      <details class="filter-menu" data-filter-menu>
-        <summary class="btn btn-outline btn-sm">
-          Filter{% if active_filters %} <span class="filter-menu__count">{{ active_filters }}</span>{% endif %}
-        </summary>
-        <form class="card filter-menu__panel" method="get" action="{{ url_for('posts.list_posts') }}">
-          <label>Division
-            <select name="division">
-              <option value="">All divisions</option>
-              {% for d in divisions %}
-                <option value="{{ d }}" {{ 'selected' if filters.division == d }}>{{ d }}</option>
-              {% endfor %}
-            </select>
-          </label>
-          <label>Course
-            <select name="course">
-              <option value="">All courses</option>
-              {% for c in courses %}
-                <option value="{{ c }}" {{ 'selected' if filters.course == c }}>{{ c }}</option>
-              {% endfor %}
-            </select>
-          </label>
-          <label>Grad year
-            <select name="grad_year">
-              <option value="">All years</option>
-              {% for y in grad_years %}
-                <option value="{{ y }}" {{ 'selected' if filters.grad_year == y }}>Class of {{ y }}</option>
-              {% endfor %}
-            </select>
-          </label>
-          <div class="filter-menu__actions">
-            <a class="btn btn-outline btn-sm" href="{{ url_for('posts.list_posts') }}">Clear</a>
-            <button type="submit" class="btn btn-primary btn-sm">Apply</button>
+        <details class="filter-menu" data-filter-menu>
+          <summary class="btn btn-outline btn-sm">
+            Filter{% if active_filters %} <span class="filter-menu__count">{{ active_filters }}</span>{% endif %}
+          </summary>
+          <div class="card filter-menu__panel">
+            <label>Division
+              <select name="division">
+                <option value="">All divisions</option>
+                {% for d in divisions %}
+                  <option value="{{ d }}" {{ 'selected' if filters.division == d }}>{{ d }}</option>
+                {% endfor %}
+              </select>
+            </label>
+            <label>Course
+              <select name="course">
+                <option value="">All courses</option>
+                {% for c in courses %}
+                  <option value="{{ c }}" {{ 'selected' if filters.course == c }}>{{ c }}</option>
+                {% endfor %}
+              </select>
+            </label>
+            <label>Grad year
+              <select name="grad_year">
+                <option value="">All years</option>
+                {% for y in grad_years %}
+                  <option value="{{ y }}" {{ 'selected' if filters.grad_year == y }}>Class of {{ y }}</option>
+                {% endfor %}
+              </select>
+            </label>
+            <div class="filter-menu__actions">
+              <a class="btn btn-outline btn-sm" href="{{ url_for('posts.list_posts', q=query or none) }}">Clear filters</a>
+              <button type="submit" class="btn btn-primary btn-sm">Apply</button>
+            </div>
           </div>
-        </form>
-      </details>
-    </div>
+        </details>
+      </div>
+    </form>
 
-    {% if active_filters %}
+    {% if active_filters or query %}
       <div class="pill-row active-filters" aria-label="Active filters">
+        {% if query %}<span class="pill pill--accent">Search: {{ query }}</span>{% endif %}
         {% if filters.division %}<span class="pill pill--accent">{{ filters.division }}</span>{% endif %}
         {% if filters.course %}<span class="pill pill--accent">{{ filters.course }}</span>{% endif %}
         {% if filters.grad_year %}<span class="pill pill--accent">Class of {{ filters.grad_year }}</span>{% endif %}
-        <a href="{{ url_for('posts.list_posts') }}">Clear filters</a>
+        <a href="{{ url_for('posts.list_posts') }}">Show all posts</a>
       </div>
     {% endif %}
 
@@ -73,11 +81,10 @@
       <div class="card-grid">
         {% for post in posts %}{% include "posts/_post_card.html" %}{% endfor %}
       </div>
-    {% elif active_filters %}
+    {% elif active_filters or query %}
       <div class="card empty-state">
-        <h2>No posts match these filters</h2>
-        <p>Try a different division, course or grad year.</p>
-        <a class="btn btn-outline" href="{{ url_for('posts.list_posts') }}">Clear filters</a>
+        <h2>No matching posts</h2>
+        <p>Try another event, post title or coach name, or change your filters.</p>
       </div>
     {% else %}
       <div class="card empty-state">
