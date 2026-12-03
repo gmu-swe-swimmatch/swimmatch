@@ -2,7 +2,7 @@
 import pytest
 
 from backend.app import format_swim_time
-from backend.validation import EVENT_TIME_BOUNDS, grad_year_choices, validate_post
+from backend.validation import EVENT_TIME_BOUNDS_BY_COURSE, grad_year_choices, validate_post
 
 
 def post_form(course, event, seconds):
@@ -14,7 +14,7 @@ def post_form(course, event, seconds):
 
 
 @pytest.mark.parametrize(("course", "event", "bounds"), [
-    (course, event, bounds) for course, events in EVENT_TIME_BOUNDS.items() for event, bounds in events.items()
+    (course, event, bounds) for course, events in EVENT_TIME_BOUNDS_BY_COURSE.items() for event, bounds in events.items()
 ])
 def test_target_bounds_are_inclusive(course, event, bounds):
     low, high = bounds

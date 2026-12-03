@@ -15,7 +15,7 @@ from backend.services.posts import (
     parse_post_filters,
     search_posts,
 )
-from backend.validation import EVENT_TIME_BOUNDS, grad_year_choices, validate_post
+from backend.validation import EVENT_TIME_BOUNDS_BY_COURSE, grad_year_choices, validate_post
 
 posts_bp = Blueprint("posts", __name__, url_prefix="/posts")
 
@@ -31,7 +31,7 @@ def _get_owned_post_or_403(post_id):
 def _form_context(**extra):
     return {
         "divisions": DIVISIONS, "courses": COURSES, "grad_years": grad_year_choices(),
-        "event_time_bounds": EVENT_TIME_BOUNDS, **extra,
+        "event_time_bounds": EVENT_TIME_BOUNDS_BY_COURSE, **extra,
     }
 
 

@@ -17,7 +17,7 @@ PASSWORD_MIN_LENGTH = 8
 
 # Inclusive plausibility limits in seconds, used by validation and the post form.
 # LCM has no 500 Free. Omitted events are unavailable for that course.
-EVENT_TIME_BOUNDS = {
+EVENT_TIME_BOUNDS_BY_COURSE = {
     "SCY": {
         "50_FREE": (17, 60),
         "100_FREE": (39, 120),
@@ -38,6 +38,9 @@ EVENT_TIME_BOUNDS = {
         "200_IM": (110, 300),
     },
 }
+
+# Swimmer profiles record SCY times and look up limits by event code.
+EVENT_TIME_BOUNDS = EVENT_TIME_BOUNDS_BY_COURSE["SCY"]
 
 POST_LIMITS = {"program_name": 160, "message": 4000}
 MESSAGE_MAX_LENGTH = 2000
@@ -133,7 +136,7 @@ def validate_post(form):
     selected = [code for code in EVENT_CODES if form.get(f"event_{code}")]
     target_times = {}
     time_errors = []
-    course_bounds = EVENT_TIME_BOUNDS.get(data["course"])
+    course_bounds = EVENT_TIME_BOUNDS_BY_COURSE.get(data["course"])
     for code in EVENT_CODES:
         label = EVENT_LABELS[code]
         raw = (form.get(f"time_{code}") or "").strip()
